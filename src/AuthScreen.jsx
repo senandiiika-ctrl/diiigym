@@ -15,7 +15,7 @@ export default function AuthScreen() {
     setError('');
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString() },
     });
     if (authError) {
       setError(authError.message);
