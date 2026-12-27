@@ -26,6 +26,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      # Supabase client configuration is injected from repository Actions secrets during build.
       - name: Build production app
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
