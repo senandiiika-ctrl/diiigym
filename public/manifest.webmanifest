@@ -3,9 +3,17 @@
   "short_name": "diiiGYM",
   "description": "Your daily gym and nutrition companion",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f7f9fc",
   "theme_color": "#17365d",
   "orientation": "portrait",
-  "icons": []
+  "icons": [
+    {
+      "src": "/icons/diiigym-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }
