@@ -188,6 +188,8 @@ export default function App() {
   const [page, setPage] = useState('home');
   const [session, setSession] = useState(null);
   const [notice, setNotice] = useState(false);
+  const [remindersEnabled, setRemindersEnabled] = useState(() => localStorage.getItem('diiigym-reminders-enabled') === 'true');
+  const [reminderMessage, setReminderMessage] = useState('');
   const [authSession, setAuthSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
@@ -202,6 +204,45 @@ export default function App() {
   const todayWorkout = DAYS[dayIndex];
   const user = authSession?.user || null;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+
+  const enableReminders = async () => {
+    if (!('Notification' in window)) {
+      setReminderMessage('Browser ini belum mendukung notifikasi. Coba gunakan Chrome atau Safari versi terbaru.');
+      return;
+    }
+    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (permission === 'granted') {
+      localStorage.setItem('diiigym-reminders-enabled', 'true');
+      setRemindersEnabled(true);
+      setReminderMessage('Pengingat 06.00 dan 16.00 WIB diaktifkan selama diiiGYM terbuka.');
+    } else {
+      setRemindersEnabled(false);
+      localStorage.setItem('diiigym-reminders-enabled', 'false');
+      setReminderMessage('Izin notifikasi belum diberikan. Kamu bisa mengaktifkannya melalui pengaturan browser.');
+    }
+  };
+
+  useEffect(() => {
+    if (!remindersEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const checkReminder = () => {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+      if (parts !== '06:00' && parts !== '16:00') return;
+      const dateKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(now);
+      const key = `diiigym-reminder-${dateKey}-${parts}`;
+      if (localStorage.getItem(key)) return;
+      const isWorkoutDay = todayWorkout.exercises.length > 0;
+      const title = parts === '06:00' ? 'Good morning! ☀️' : (isWorkoutDay ? 'Gym time! 💪' : 'Recovery time 🌿');
+      const body = parts === '06:00'
+        ? (isWorkoutDay ? `Hari ini jadwal ${todayWorkout.title}. Siapkan dirimu dan tetap konsisten!` : 'Mulai hari dengan gerak ringan dan jangan lupa jaga hidrasi.')
+        : (isWorkoutDay ? `Saatnya ${todayWorkout.title}. Yuk, luangkan waktu untuk latihan!` : 'Hari ini jadwal pemulihan. Coba stretching ringan dan istirahat cukup.');
+      new Notification(title, { body, icon: '/favicon.ico', tag: key });
+      localStorage.setItem(key, 'sent');
+    };
+    checkReminder();
+    const timer = window.setInterval(checkReminder, 15000);
+    return () => window.clearInterval(timer);
+  }, [remindersEnabled, todayWorkout]);
 
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return; }
@@ -311,7 +352,7 @@ export default function App() {
 
   return <div className="app-shell">
     <Header onBell={() => setNotice(value => !value)} onProfile={setPage}/>
-    {notice && <div className="notice-popover"><strong>You’re all caught up!</strong><span>No new notifications right now.</span></div>}
+    {notice && <div className="notice-popover"><strong>Gym reminders</strong><span>06.00 WIB · Morning motivation</span><span>16.00 WIB · Workout time / recovery</span><button className="primary-button" style={{ marginTop: 12, width: '100%', justifyContent: 'center' }} onClick={enableReminders}>{remindersEnabled ? 'Refresh notification permission' : 'Enable reminders'}</button>{reminderMessage && <span role="status" style={{ marginTop: 8, lineHeight: 1.5 }}>{reminderMessage}</span>}<small style={{ display: 'block', marginTop: 8, color: '#8290a3', lineHeight: 1.5 }}>Pengingat terjadwal saat aplikasi tetap terbuka. Push notification saat aplikasi ditutup memerlukan konfigurasi Web Push tambahan.</small></div>}
     {dataError && <div className="data-alert" role="status">{dataError}</div>}
     <div className="app-layout">
       <aside className="sidebar">
