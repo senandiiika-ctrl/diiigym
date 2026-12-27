@@ -4,7 +4,8 @@ import {
   Clock3, Dumbbell, Flame, Heart, Home, MoreHorizontal, Plus, Salad, Settings2,
   Sparkles, Target, TrendingDown, Trophy, UserRound, Utensils, Waves, X, Zap, Droplets
 } from 'lucide-react';
-import { isSupabaseConfigured } from './lib/supabase';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import AuthScreen from './AuthScreen.jsx';
 
 const PROFILE = { name: 'Senandika', age: 23, height: 164, weight: 71, target: 55, calories: 1850, protein: 135, carbs: 195, fat: 59 };
 const DAYS = [
@@ -67,7 +68,7 @@ function Header({ onBell, onProfile }) {
   </header>;
 }
 
-function HomePage({ setPage, meals, water, setWater, completed, onAddMeal, todayWorkout }) {
+function HomePage({ setPage, meals, water, onAddWater, completed, onAddMeal, todayWorkout }) {
   const totals = meals.reduce((a, m) => ({ kcal: a.kcal + Number(m.kcal || 0), protein: a.protein + Number(m.protein || 0) }), { kcal: 0, protein: 0 });
   const remaining = Math.max(PROFILE.calories - totals.kcal, 0);
   const doneCount = Object.values(completed).filter(Boolean).length;
@@ -84,7 +85,7 @@ function HomePage({ setPage, meals, water, setWater, completed, onAddMeal, today
     <section className="stats-grid">
       <article className="stat-card calorie-card"><div className="stat-top"><span className="stat-icon orange"><Flame size={17}/></span><span className="stat-label">Calories remaining</span><MoreHorizontal size={18} className="more-icon"/></div><div className="calorie-layout"><div><strong className="stat-number">{remaining.toLocaleString()}</strong><span className="stat-unit">kcal left today</span><div className="mini-progress"><i style={{width: Math.min(totals.kcal / PROFILE.calories * 100, 100) + '%'}}/></div><small>{totals.kcal.toLocaleString()} consumed · {PROFILE.calories.toLocaleString()} goal</small></div><Ring value={totals.kcal} max={PROFILE.calories} color="orange" size={88} stroke={8}/></div></article>
       <article className="stat-card"><div className="stat-top"><span className="stat-icon blue"><Target size={17}/></span><span className="stat-label">Protein</span></div><div className="macro-number">{totals.protein}<small> / {PROFILE.protein} g</small></div><div className="mini-progress protein-progress"><i style={{width: Math.min(totals.protein / PROFILE.protein * 100, 100) + '%'}}/></div><small className="muted">{Math.max(PROFILE.protein - totals.protein, 0)} g to goal</small></article>
-      <article className="stat-card"><div className="stat-top"><span className="stat-icon red"><Droplets size={17}/></span><span className="stat-label">Water intake</span></div><div className="macro-number">{(water / 1000).toFixed(1)}<small> / 2.5 L</small></div><div className="mini-progress water-progress"><i style={{width: Math.min(water / 2500 * 100, 100) + '%'}}/></div><button className="text-link" onClick={() => setWater(v => Math.min(v + 250, 5000))}>+ Add 250 ml</button></article>
+      <article className="stat-card"><div className="stat-top"><span className="stat-icon red"><Droplets size={17}/></span><span className="stat-label">Water intake</span></div><div className="macro-number">{(water / 1000).toFixed(1)}<small> / 2.5 L</small></div><div className="mini-progress water-progress"><i style={{width: Math.min(water / 2500 * 100, 100) + '%'}}/></div><button className="text-link" onClick={onAddWater}>+ Add 250 ml</button></article>
     </section>
     <div className="dashboard-columns">
       <section className="panel workout-panel"><div className="panel-heading"><div><p className="eyebrow">YOUR TRAINING PLAN</p><h2>Today’s workout</h2></div><span className="soft-badge">{todayWorkout.title.toUpperCase()}</span></div>
@@ -126,7 +127,7 @@ function NutritionPage({ meals, onAddMeal }) {
   </div>;
 }
 
-function ProgressPage({ weightLogs, setWeightLogs }) {
+function ProgressPage({ weightLogs, onSaveWeight }) {
   const [weight, setWeight] = useState('');
   const latest = weightLogs.length ? Number(weightLogs[weightLogs.length - 1].weight) : PROFILE.weight;
   const first = weightLogs.length ? Number(weightLogs[0].weight) : PROFILE.weight;
@@ -139,7 +140,7 @@ function ProgressPage({ weightLogs, setWeightLogs }) {
     return [x, y];
   });
   const path = coords.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
-  const addWeight = () => { const n = Number(weight); if (n > 0 && n < 400) { setWeightLogs(old => [...old, { weight: n, date: new Date().toISOString().slice(0, 10) }]); setWeight(''); } };
+  const addWeight = () => { const n = Number(weight); if (n > 0 && n < 400) { onSaveWeight(n); setWeight(''); } };
   return <div className="page-content"><div className="page-intro"><p className="eyebrow">EVERY STEP COUNTS</p><h1>Your progress <span>story.</span></h1><p className="muted">Track the trend, not the day-to-day fluctuations.</p></div>
     <section className="progress-hero"><div><p className="eyebrow">CURRENT WEIGHT</p><div className="weight-value">{latest.toFixed(1)} <small>kg</small></div><span className="weight-change"><ArrowDownRight size={15}/> {(first - latest).toFixed(1)} kg change</span></div><div className="target-weight"><span>TARGET</span><strong>{PROFILE.target} <small>kg</small></strong><div className="target-track"><i style={{width: Math.max(0, Math.min(100, (PROFILE.weight - latest) / (PROFILE.weight - PROFILE.target) * 100)) + '%'}}/></div><small>{Math.max(0, latest - PROFILE.target).toFixed(1)} kg to go</small></div></section>
     <section className="panel chart-panel"><div className="panel-heading"><div><p className="eyebrow">WEIGHT TREND</p><h2>Recent check-ins</h2></div><span className="soft-badge">YOUR DATA</span></div><div className="chart-area"><div className="chart-labels"><span>{max.toFixed(0)} kg</span><span>{((max + min) / 2).toFixed(0)} kg</span><span>{min.toFixed(0)} kg</span></div><svg viewBox="0 0 600 190" preserveAspectRatio="none" className="weight-chart"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#397bcb" stopOpacity=".2"/><stop offset="100%" stopColor="#397bcb" stopOpacity="0"/></linearGradient></defs>{points.length > 1 && <><path d={path + ' L600 190 L0 190Z'} fill="url(#chartFill)"/><path d={path} fill="none" stroke="#397bcb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></>}{coords.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="5" fill="#fff" stroke="#397bcb" strokeWidth="3"/>)}</svg></div><div className="chart-dates">{points.map((p, i) => <span key={i}>{new Date(p.date).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })}</span>)}</div></section>
@@ -147,9 +148,9 @@ function ProgressPage({ weightLogs, setWeightLogs }) {
   </div>;
 }
 
-function ProfilePage() {
+function ProfilePage({ user, onSignOut }) {
   return <div className="page-content"><div className="page-intro"><p className="eyebrow">YOUR BASELINE</p><h1>Built around <span>you.</span></h1><p className="muted">Your starting point and current targets.</p></div>
-    <section className="panel profile-card"><div className="profile-avatar">S</div><div><h2>{PROFILE.name}</h2><p className="muted">Train with purpose. Live with balance.</p></div><button className="icon-button" aria-label="Settings"><Settings2 size={19}/></button></section>
+    <section className="panel profile-card"><div className="profile-avatar">S</div><div><h2>{PROFILE.name}</h2><p className="muted">Train with purpose. Live with balance.</p></div><button className="outline-button" onClick={onSignOut}>Sign out</button></section>
     <section className="panel"><div className="panel-heading"><h2>Body metrics</h2><span className="soft-badge">CURRENT PROFILE</span></div><div className="profile-metrics"><div><span>Age</span><strong>{PROFILE.age} years</strong></div><div><span>Height</span><strong>{PROFILE.height} cm</strong></div><div><span>Current weight</span><strong>{PROFILE.weight} kg</strong></div><div><span>Target weight</span><strong>{PROFILE.target} kg</strong></div><div><span>Activity level</span><strong>Light</strong></div><div><span>Training frequency</span><strong>4 days / week</strong></div></div></section>
     <section className="panel"><div className="panel-heading"><h2>Daily targets</h2></div><div className="profile-metrics"><div><span>Calories</span><strong>{PROFILE.calories.toLocaleString()} kcal</strong></div><div><span>Protein</span><strong>{PROFILE.protein} g</strong></div><div><span>Carbs</span><strong>{PROFILE.carbs} g</strong></div><div><span>Fat</span><strong>{PROFILE.fat} g</strong></div></div></section>
     <p className="profile-note"><Activity size={15}/> Targets are starting estimates. Adjust them based on your weight trend, energy, and workout performance.</p>
@@ -180,32 +181,156 @@ function WorkoutModal({ session, onClose, onComplete }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => { const id = window.setInterval(() => setSeconds(s => s + 1), 1000); return () => window.clearInterval(id); }, []);
   const time = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
-  return <div className="modal-backdrop" onClick={onClose}><div className="meal-modal workout-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">WORKOUT IN PROGRESS</p><h2>{session.title}</h2></div><button className="icon-button" onClick={onClose}><X size={19}/></button></div><div className="session-timer"><Clock3 size={18}/>{time}</div><p className="muted">Tick each exercise when you finish it.</p><div className="session-exercises">{session.exercises.map((name, i) => <label key={name} className="session-exercise"><input type="checkbox" checked={!!checked[i]} onChange={e => setChecked(old => ({...old, [i]: e.target.checked}))}/><span><strong>{name}</strong><small>{i === 0 ? '3 sets · 8–10 reps' : '3 sets · 10–12 reps'}</small></span></label>)}</div><button className="primary-button modal-save" onClick={() => { onComplete(session.day); onClose(); }}>Complete workout <Check size={16}/></button></div></div>;
+  return <div className="modal-backdrop" onClick={onClose}><div className="meal-modal workout-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">WORKOUT IN PROGRESS</p><h2>{session.title}</h2></div><button className="icon-button" onClick={onClose}><X size={19}/></button></div><div className="session-timer"><Clock3 size={18}/>{time}</div><p className="muted">Tick each exercise when you finish it.</p><div className="session-exercises">{session.exercises.map((name, i) => <label key={name} className="session-exercise"><input type="checkbox" checked={!!checked[i]} onChange={e => setChecked(old => ({...old, [i]: e.target.checked}))}/><span><strong>{name}</strong><small>{i === 0 ? '3 sets · 8–10 reps' : '3 sets · 10–12 reps'}</small></span></label>)}</div><button className="primary-button modal-save" onClick={() => { onComplete(session, checked, seconds); onClose(); }}>Complete workout <Check size={16}/></button></div></div>;
 }
 
 export default function App() {
   const [page, setPage] = useState('home');
-  const [meals, setMeals] = useStoredState('diiigym-meals', initialMeals);
-  const [water, setWater] = useStoredState('diiigym-water', 1500);
-  const [completed, setCompleted] = useStoredState('diiigym-completed', {});
-  const [weightLogs, setWeightLogs] = useStoredState('diiigym-weight-logs', [{ weight: 71, date: new Date().toISOString().slice(0, 10) }]);
-  const [showMeal, setShowMeal] = useState(false);
   const [session, setSession] = useState(null);
   const [notice, setNotice] = useState(false);
+  const [authSession, setAuthSession] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loadingData, setLoadingData] = useState(false);
+  const [dataError, setDataError] = useState('');
+  const [meals, setMeals] = useState([]);
+  const [water, setWater] = useState(0);
+  const [completed, setCompleted] = useState({});
+  const [weightLogs, setWeightLogs] = useState([]);
+  const [showMeal, setShowMeal] = useState(false);
   const pageTitle = useMemo(() => NAV.find(n => n.id === page)?.label || 'Home', [page]);
   const dayIndex = (new Date().getDay() + 6) % 7;
   const todayWorkout = DAYS[dayIndex];
-  return <div className="app-shell"><Header onBell={() => setNotice(v => !v)} onProfile={setPage}/>{notice && <div className="notice-popover"><strong>You’re all caught up!</strong><span>No new notifications right now.</span></div>}
-    <div className="app-layout"><aside className="sidebar"><div className="side-label">MENU</div>{NAV.map(item => { const Icon = item.icon; return <button key={item.id} className={'nav-item ' + (page === item.id ? 'active' : '')} onClick={() => setPage(item.id)}><Icon size={18}/><span>{item.label}</span>{page === item.id && <i/>}</button>; })}<div className="sidebar-bottom"><div className="sidebar-coach"><div className="coach-icon"><Sparkles size={17}/></div><strong>Keep going!</strong><p>Your future self will thank you for showing up today.</p><span>YOU’VE GOT THIS ✦</span></div><div className="sync-status"><span className={isSupabaseConfigured ? 'sync-dot connected' : 'sync-dot'}/>{isSupabaseConfigured ? 'Supabase configured' : 'Saved on this device'}</div></div></aside>
-      <main className="main-area"><div className="mobile-page-label">{pageTitle}</div>
-        {page === 'home' ? <HomePage setPage={setPage} meals={meals} water={water} setWater={setWater} completed={completed} onAddMeal={() => setShowMeal(true)} todayWorkout={todayWorkout}/> :
+  const user = authSession?.user || null;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+
+  useEffect(() => {
+    if (!supabase) { setAuthReady(true); return; }
+    let active = true;
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) setDataError(error.message);
+      setAuthSession(data?.session || null);
+      setAuthReady(true);
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setAuthSession(nextSession);
+      setAuthReady(true);
+      setDataError('');
+    });
+    return () => { active = false; subscription.unsubscribe(); };
+  }, []);
+
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let active = true;
+    const load = async () => {
+      setLoadingData(true);
+      setDataError('');
+      const profileResult = await supabase.from('profiles').select('id').eq('id', user.id).maybeSingle();
+      if (profileResult.error) {
+        if (active) setDataError(profileResult.error.message);
+      } else if (!profileResult.data) {
+        const displayName = user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || PROFILE.name;
+        const { error } = await supabase.from('profiles').insert({
+          id: user.id, display_name: displayName, sex: 'male', age: 23,
+          height_cm: 164, starting_weight_kg: 71, target_weight_kg: 55,
+          activity_level: 'light', training_days_per_week: 4,
+          daily_calorie_goal: PROFILE.calories, protein_goal_g: PROFILE.protein,
+          carbs_goal_g: PROFILE.carbs, fat_goal_g: PROFILE.fat,
+        });
+        if (error && active) setDataError(error.message);
+      }
+      const [mealResult, waterResult, weightResult, workoutResult] = await Promise.all([
+        supabase.from('meals').select('*').eq('user_id', user.id).eq('meal_date', today).order('eaten_at', { ascending: true }),
+        supabase.from('water_logs').select('amount_ml').eq('user_id', user.id).eq('log_date', today),
+        supabase.from('weight_logs').select('*').eq('user_id', user.id).order('log_date', { ascending: true }).order('created_at', { ascending: true }),
+        supabase.from('workout_sessions').select('workout_day').eq('user_id', user.id).eq('workout_date', today).not('completed_at', 'is', null),
+      ]);
+      if (!active) return;
+      const firstError = [mealResult, waterResult, weightResult, workoutResult].find(result => result.error)?.error;
+      if (firstError) setDataError(firstError.message);
+      if (!mealResult.error) setMeals((mealResult.data || []).map(row => ({
+        id: row.id, name: row.name, time: new Date(row.eaten_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }),
+        kcal: row.calories_kcal, protein: Number(row.protein_g), carbs: Number(row.carbs_g), fat: Number(row.fat_g), icon: row.icon,
+      })));
+      if (!waterResult.error) setWater((waterResult.data || []).reduce((sum, row) => sum + Number(row.amount_ml), 0));
+      if (!weightResult.error) setWeightLogs((weightResult.data || []).map(row => ({ id: row.id, weight: Number(row.weight_kg), date: row.log_date })));
+      if (!workoutResult.error) setCompleted(Object.fromEntries((workoutResult.data || []).map(row => [row.workout_day, true])));
+      setLoadingData(false);
+    };
+    load();
+    return () => { active = false; };
+  }, [user?.id, today]);
+
+  const addMeal = async meal => {
+    if (!user || !supabase) return;
+    const { data, error } = await supabase.from('meals').insert({
+      user_id: user.id, meal_date: today, name: meal.name, calories_kcal: meal.kcal,
+      protein_g: meal.protein, carbs_g: meal.carbs, fat_g: meal.fat, icon: meal.icon,
+    }).select().single();
+    if (error) { setDataError(error.message); return; }
+    setMeals(old => [...old, { id: data.id, name: data.name, time: new Date(data.eaten_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }), kcal: data.calories_kcal, protein: Number(data.protein_g), carbs: Number(data.carbs_g), fat: Number(data.fat_g), icon: data.icon }]);
+  };
+
+  const addWater = async () => {
+    if (!user || !supabase || water >= 5000) return;
+    const { error } = await supabase.from('water_logs').insert({ user_id: user.id, log_date: today, amount_ml: 250 });
+    if (error) { setDataError(error.message); return; }
+    setWater(value => Math.min(value + 250, 5000));
+  };
+
+  const saveWeight = async weight => {
+    if (!user || !supabase) return;
+    const { data, error } = await supabase.from('weight_logs').insert({ user_id: user.id, log_date: today, weight_kg: weight }).select().single();
+    if (error) { setDataError(error.message); return; }
+    setWeightLogs(old => [...old, { id: data.id, weight: Number(data.weight_kg), date: data.log_date }]);
+  };
+
+  const completeWorkout = async (workout, checks, durationSeconds) => {
+    if (!user || !supabase) return;
+    const { error } = await supabase.from('workout_sessions').insert({
+      user_id: user.id, workout_date: today, workout_day: workout.day,
+      title: workout.title, focus: workout.focus, duration_seconds: durationSeconds,
+      exercise_checks: workout.exercises.map((name, index) => ({ name, completed: Boolean(checks[index]) })),
+      completed_at: new Date().toISOString(),
+    });
+    if (error) { setDataError(error.message); return; }
+    setCompleted(old => ({ ...old, [workout.day]: true }));
+  };
+
+  const signOut = async () => {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) setDataError(error.message);
+    else { setMeals([]); setWater(0); setCompleted({}); setWeightLogs([]); setPage('home'); }
+  };
+
+  if (!isSupabaseConfigured) return <AuthScreen />;
+  if (!authReady || (user && loadingData)) return <div className="auth-loading"><div className="loading-spinner"/><p>Menyiapkan diiiGYM...</p></div>;
+  if (!user) return <AuthScreen />;
+
+  return <div className="app-shell">
+    <Header onBell={() => setNotice(value => !value)} onProfile={setPage}/>
+    {notice && <div className="notice-popover"><strong>You’re all caught up!</strong><span>No new notifications right now.</span></div>}
+    {dataError && <div className="data-alert" role="status">{dataError}</div>}
+    <div className="app-layout">
+      <aside className="sidebar">
+        <div className="side-label">MENU</div>
+        {NAV.map(item => { const Icon = item.icon; return <button key={item.id} className={'nav-item ' + (page === item.id ? 'active' : '')} onClick={() => setPage(item.id)}><Icon size={18}/><span>{item.label}</span>{page === item.id && <i/>}</button>; })}
+        <div className="sidebar-bottom"><div className="sidebar-coach"><div className="coach-icon"><Sparkles size={17}/></div><strong>Keep going!</strong><p>Your future self will thank you for showing up today.</p><span>YOU’VE GOT THIS ✦</span></div><div className="sync-status"><span className="sync-dot connected"/>{loadingData ? 'Syncing...' : 'Synced with your account'}</div></div>
+      </aside>
+      <main className="main-area">
+        <div className="mobile-page-label">{pageTitle}</div>
+        {page === 'home' ? <HomePage setPage={setPage} meals={meals} water={water} onAddWater={addWater} completed={completed} onAddMeal={() => setShowMeal(true)} todayWorkout={todayWorkout}/> :
          page === 'workout' ? <WorkoutPage completed={completed} setCompleted={setCompleted} onStart={setSession}/> :
          page === 'nutrition' ? <NutritionPage meals={meals} onAddMeal={() => setShowMeal(true)}/> :
-         page === 'progress' ? <ProgressPage weightLogs={weightLogs} setWeightLogs={setWeightLogs}/> : <ProfilePage/>}
+         page === 'progress' ? <ProgressPage weightLogs={weightLogs} onSaveWeight={saveWeight}/> :
+         <ProfilePage user={user} onSignOut={signOut}/>}
         <footer className="footer-note">diiiGYM <span>·</span> Train with purpose, live with balance.</footer>
-      </main></div>
+      </main>
+    </div>
     <nav className="mobile-nav">{NAV.map(item => { const Icon = item.icon; return <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => setPage(item.id)}><Icon size={19}/><span>{item.label}</span></button>; })}</nav>
-    {showMeal && <AddMealModal onClose={() => setShowMeal(false)} onSave={meal => setMeals(old => [...old, meal])}/>}
-    {session && <WorkoutModal session={session} onClose={() => setSession(null)} onComplete={day => setCompleted(old => ({...old, [day]: true}))}/>}
+    {showMeal && <AddMealModal onClose={() => setShowMeal(false)} onSave={addMeal}/>}
+    {session && <WorkoutModal session={session} onClose={() => setSession(null)} onComplete={completeWorkout}/>}
   </div>;
 }
