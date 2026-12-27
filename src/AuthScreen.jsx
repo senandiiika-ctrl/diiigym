@@ -13,9 +13,15 @@ export default function AuthScreen() {
     }
     setBusy(true);
     setError('');
+    // GitHub Pages hosts this project under /diiigym/, not at the domain root.
+    // Use an explicit production URL so OAuth never falls back to https://senandiiika-ctrl.github.io/.
+    const redirectTo = import.meta.env.PROD
+      ? 'https://senandiiika-ctrl.github.io/diiigym/'
+      : new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString() },
+      options: { redirectTo },
     });
     if (authError) {
       setError(authError.message);
